@@ -81,6 +81,26 @@ rustcord/
 заставляет WebRTC использовать только TURN (TCP/TLS через прокси), иначе без
 VPN голос и демонстрация не пройдут: UDP через SOCKS5 не идёт.
 
+## Linux (Arch)
+
+Клиент собирается под Linux (WebKitGTK). Что работает: темы, снег, панель
+настроек, прокси, чат. Чего нет: **демонстрация экрана и системный звук** —
+захват реализован через Windows API (DXGI/WASAPI).
+
+Сборка из AUR-пакета:
+
+```bash
+git clone https://github.com/lagushkasdadqwe/rustcord
+cd rustcord/packaging/arch
+makepkg -si
+```
+
+Зависимости: `webkit2gtk-4.1`, `gtk3`, `libayatana-appindicator`, `openssl`,
+`librsvg`, `cargo`, `pkgconf`.
+
+Готовая сборка также собирается в GitHub Actions (job `arch`, контейнер
+`archlinux:latest`) — артефакт `rustcord-linux`.
+
 ## Важно про ToS
 
 Оформление внедряется скриптом в страницу. Discord формально запрещает
