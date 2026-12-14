@@ -9,6 +9,8 @@
 mod capture;
 #[cfg(windows)]
 mod audio;
+#[cfg(target_os = "linux")]
+mod audio_linux;
 #[cfg(windows)]
 mod duplication;
 mod injection;
@@ -216,9 +218,13 @@ fn audio_start() -> Result<(u32, u16), String> {
     {
         crate::audio::start()
     }
-    #[cfg(not(windows))]
+    #[cfg(target_os = "linux")]
     {
-        Err("захват системного звука реализован только для Windows".into())
+        crate::audio_linux::start()
+    }
+    #[cfg(not(any(windows, target_os = "linux")))]
+    {
+        Err("захват системного звука на этой платформе не поддержан".into())
     }
 }
 
@@ -226,6 +232,8 @@ fn audio_start() -> Result<(u32, u16), String> {
 fn audio_stop() {
     #[cfg(windows)]
     crate::audio::stop();
+    #[cfg(target_os = "linux")]
+    crate::audio_linux::stop();
 }
 
 #[tauri::command]
@@ -234,7 +242,11 @@ fn audio_pull(max_bytes: Option<u32>) -> tauri::ipc::Response {
     {
         tauri::ipc::Response::new(crate::audio::pull(max_bytes.unwrap_or(8192) as usize))
     }
-    #[cfg(not(windows))]
+    #[cfg(target_os = "linux")]
+    {
+        tauri::ipc::Response::new(crate::audio_linux::pull(max_bytes.unwrap_or(8192) as usize))
+    }
+    #[cfg(not(any(windows, target_os = "linux")))]
     {
         let _ = max_bytes;
         tauri::ipc::Response::new(Vec::<u8>::new())
@@ -247,9 +259,13 @@ fn audio_diag() -> (u64, u64, String) {
     {
         crate::audio::diag()
     }
-    #[cfg(not(windows))]
+    #[cfg(target_os = "linux")]
     {
-        (0, 0, "захват звука только в Windows".into())
+        crate::audio_linux::diag()
+    }
+    #[cfg(not(any(windows, target_os = "linux")))]
+    {
+        (0, 0, "захват звука не поддержан".into())
     }
 }
 

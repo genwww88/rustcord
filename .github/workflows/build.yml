@@ -25,7 +25,7 @@ jobs:
         run: |
           pacman -Sy --noconfirm --needed archlinux-keyring
           pacman -S --noconfirm --needed base-devel git rust pkgconf \
-            webkit2gtk-4.1 gtk3 libayatana-appindicator openssl librsvg
+            webkit2gtk-4.1 gtk3 libayatana-appindicator openssl librsvg libx11 libpulse
       - name: Собрать
         run: |
           git clone --depth 1 "https://github.com/${{ github.repository }}.git" /src

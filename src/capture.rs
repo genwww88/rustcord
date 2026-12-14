@@ -149,6 +149,21 @@ fn store(bytes: Vec<u8>) {
     }
 }
 
+/// Кодирует готовый RGB-буфер в JPEG.
+pub(crate) fn encode_rgb(
+    rgb: &[u8],
+    width: u32,
+    height: u32,
+    quality: u8,
+) -> Result<Vec<u8>, String> {
+    let mut out = Vec::new();
+    let encoder = jpeg_encoder::Encoder::new(&mut out, quality.clamp(10, 95));
+    encoder
+        .encode(rgb, width as u16, height as u16, jpeg_encoder::ColorType::Rgb)
+        .map_err(|e| e.to_string())?;
+    Ok(out)
+}
+
 /// BGRA → RGB с масштабированием «в один проход»: без промежуточной копии
 /// полного кадра и без тяжёлой фильтрации — это заметно быстрее для видео.
 fn encode_bgra(
@@ -205,15 +220,8 @@ fn encode_bgra(
         }
     }
 
-    let mut out = Vec::new();
-    let encoder = jpeg_encoder::Encoder::new(&mut out, quality.clamp(10, 95));
-    encoder
-        .encode(&rgb, width as u16, height as u16, jpeg_encoder::ColorType::Rgb)
-        .map_err(|e| e.to_string())?;
-    Ok(out)
-}
-
-pub fn grab_jpeg(max_width: u32, quality: u8) -> Result<Vec<u8>, String> {
+    encode_rgb(&rgb, width, height, quality)
+}pub fn grab_jpeg(max_width: u32, quality: u8) -> Result<Vec<u8>, String> {
     imp::grab_jpeg(max_width, quality)
 }
 
@@ -419,6 +427,94 @@ mod imp {
 
             Ok([capture_ms, convert_ms, encode_ms])
         }
+    }
+}
+
+#[cfg(target_os = "linux")]
+mod imp {
+    use x11::xlib;
+
+    pub fn grab_jpeg(max_width: u32, quality: u8) -> Result<Vec<u8>, String> {
+        if std::env::var_os("WAYLAND_DISPLAY").is_some() {
+            return Err("Wayland: захват экрана пока не поддержан, нужна X11-сессия".into());
+        }
+
+        unsafe {
+            let display = xlib::XOpenDisplay(std::ptr::null());
+            if display.is_null() {
+                return Err("не удалось открыть X11 display".into());
+            }
+
+            let screen = xlib::XDefaultScreen(display);
+            let root = xlib::XRootWindow(display, screen);
+            let width = xlib::XDisplayWidth(display, screen) as u32;
+            let height = xlib::XDisplayHeight(display, screen) as u32;
+
+            let image = xlib::XGetImage(
+                display,
+                root,
+                0,
+                0,
+                width,
+                height,
+                xlib::AllPlanes,
+                xlib::ZPixmap,
+            );
+            if image.is_null() {
+                xlib::XCloseDisplay(display);
+                return Err("XGetImage вернул NULL".into());
+            }
+
+            let img = &*image;
+            if img.bits_per_pixel != 32 {
+                xlib::XDestroyImage(image);
+                xlib::XCloseDisplay(display);
+                return Err(format!(
+                    "неподдерживаемая глубина цвета: {} bpp",
+                    img.bits_per_pixel
+                ));
+            }
+
+            let source = std::slice::from_raw_parts(
+                img.data as *const u8,
+                (img.bytes_per_line as usize) * (img.height as usize),
+            );
+
+            let (target_w, target_h) = if max_width > 0 && width > max_width {
+                let scaled = ((height as u64 * max_width as u64) / width as u64).max(1);
+                (max_width, scaled as u32)
+            } else {
+                (width, height)
+            };
+
+            let mut rgb = vec![0u8; (target_w as usize) * (target_h as usize) * 3];
+            let stride = img.bytes_per_line as usize;
+            let xs: Vec<usize> = (0..target_w as usize)
+                .map(|x| x * width as usize / target_w as usize)
+                .collect();
+
+            for y in 0..target_h as usize {
+                let source_y = y * height as usize / target_h as usize;
+                let row = source_y * stride;
+                let mut to = y * (target_w as usize) * 3;
+                for &source_x in &xs {
+                    let from = row + source_x * 4;
+                    rgb[to] = source[from + 2];
+                    rgb[to + 1] = source[from + 1];
+                    rgb[to + 2] = source[from];
+                    to += 3;
+                }
+            }
+
+            xlib::XDestroyImage(image);
+            xlib::XCloseDisplay(display);
+
+            super::encode_rgb(&rgb, target_w, target_h, quality)
+        }
+    }
+
+    pub fn bench_stages(_max_width: u32, _quality: u8) -> Result<[f32; 3], String> {
+        Err("диагностика этапов реализована только для Windows".into())
     }
 }
 

@@ -83,9 +83,13 @@ VPN голос и демонстрация не пройдут: UDP через S
 
 ## Linux (Arch)
 
-Клиент собирается под Linux (WebKitGTK). Что работает: темы, снег, панель
-настроек, прокси, чат. Чего нет: **демонстрация экрана и системный звук** —
-захват реализован через Windows API (DXGI/WASAPI).
+Клиент собирается под Linux (WebKitGTK).
+
+- **Темы, снег, панель настроек, прокси** — работают
+- **Демонстрация экрана** — работает в **X11-сессии** (захват через XGetImage).
+  На **Wayland** пока нет: нужен портал ScreenCast, в панели будет честная ошибка.
+- **Системный звук** — работает через PulseAudio / PipeWire
+  (монитор вывода `@DEFAULT_MONITOR@`)
 
 Сборка из AUR-пакета:
 
@@ -96,7 +100,7 @@ makepkg -si
 ```
 
 Зависимости: `webkit2gtk-4.1`, `gtk3`, `libayatana-appindicator`, `openssl`,
-`librsvg`, `cargo`, `pkgconf`.
+`librsvg`, `libx11`, `libpulse`, `cargo`, `pkgconf`.
 
 Готовая сборка также собирается в GitHub Actions (job `arch`, контейнер
 `archlinux:latest`) — артефакт `rustcord-linux`.

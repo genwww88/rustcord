@@ -1396,8 +1396,8 @@ li[id^="chat-messages-"] > div[class*="message"],
         const note = document.createElement('p');
         note.className = 'hint';
         note.textContent =
-          'На этой платформе демонстрация экрана и системный звук недоступны: ' +
-          'захват реализован через Windows API (DXGI/WASAPI).';
+          'На Linux: демонстрация экрана работает в X11-сессии (Wayland пока нет), ' +
+          'системный звук — через PulseAudio/PipeWire.';
         streamPanel.insertBefore(note, streamPanel.firstChild);
       }
     }
