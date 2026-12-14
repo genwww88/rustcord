@@ -1,0 +1,27 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "discord-remote",
+  "description": "Странице Discord разрешены только команды настроек и захвата экрана, без core-прав.",
+  "windows": ["main"],
+  "remote": {
+    "urls": ["https://discord.com", "https://*.discord.com"]
+  },
+  "permissions": [
+    "allow-get-settings",
+    "allow-save-settings",
+    "allow-reset-settings",
+    "allow-begin-screen-capture",
+    "allow-end-screen-capture",
+    "allow-capture-frame",
+    "allow-capture-bench",
+    "allow-capture-stages",
+    "allow-capture-diag",
+    "allow-capture-frames",
+    "allow-capture-grab-bench",
+    "allow-audio-start",
+    "allow-audio-stop",
+    "allow-audio-pull",
+    "allow-audio-diag",
+    "allow-restart-client"
+  ]
+}

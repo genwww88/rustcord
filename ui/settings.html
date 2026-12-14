@@ -1,0 +1,662 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Rustcord — настройки</title>
+    <style>
+      :root {
+        --bg: #1e1f22;
+        --panel: #2b2d31;
+        --panel-2: #313338;
+        --line: #3f4147;
+        --text: #f2f3f5;
+        --muted: #949ba4;
+        --accent: #5865f2;
+        --accent-2: #4752c4;
+        --ok: #3ba55d;
+        --danger: #f23f43;
+        color-scheme: dark;
+      }
+      * { box-sizing: border-box; }
+      html, body { height: 100%; }
+      body {
+        margin: 0;
+        background: var(--bg);
+        color: var(--text);
+        font: 14px/1.45 "Segoe UI", system-ui, sans-serif;
+        display: flex;
+        flex-direction: column;
+        user-select: none;
+      }
+      header {
+        padding: 18px 22px 12px;
+        border-bottom: 1px solid var(--line);
+      }
+      h1 { margin: 0; font-size: 18px; letter-spacing: 0.2px; }
+      header p { margin: 4px 0 0; color: var(--muted); font-size: 12.5px; }
+
+      .master {
+        display: flex;
+        gap: 12px;
+        align-items: flex-start;
+        margin: 14px 22px 0;
+        padding: 12px 14px;
+        background: var(--panel);
+        border: 1px solid var(--line);
+        border-radius: 10px;
+      }
+      .master b { display: block; margin-bottom: 2px; }
+      .master small { color: var(--muted); }
+
+      nav {
+        display: flex;
+        gap: 6px;
+        padding: 14px 22px 0;
+      }
+      nav button {
+        background: transparent;
+        border: 1px solid transparent;
+        color: var(--muted);
+        padding: 7px 14px;
+        border-radius: 8px;
+        cursor: pointer;
+        font: inherit;
+      }
+      nav button:hover { color: var(--text); background: var(--panel); }
+      nav button.active {
+        color: var(--text);
+        background: var(--panel-2);
+        border-color: var(--line);
+      }
+
+      main { flex: 1; overflow-y: auto; padding: 16px 22px 8px; }
+      section { display: none; }
+      section.active { display: block; }
+      .card {
+        background: var(--panel);
+        border: 1px solid var(--line);
+        border-radius: 12px;
+        padding: 16px;
+        margin-bottom: 14px;
+      }
+      .card h2 {
+        margin: 0 0 12px;
+        font-size: 12px;
+        text-transform: uppercase;
+        letter-spacing: 0.08em;
+        color: var(--muted);
+        font-weight: 600;
+      }
+
+      .presets { display: flex; flex-wrap: wrap; gap: 8px; }
+      .preset {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        padding: 8px 12px 8px 8px;
+        background: var(--panel-2);
+        border: 1px solid var(--line);
+        border-radius: 999px;
+        color: var(--text);
+        cursor: pointer;
+        font: inherit;
+      }
+      .preset:hover { border-color: #5c5f66; }
+      .preset.active { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent) inset; }
+      .swatch { display: flex; gap: 3px; }
+      .swatch i {
+        width: 12px; height: 12px; border-radius: 3px; display: block;
+        border: 1px solid rgba(255, 255, 255, 0.15);
+      }
+
+      .grid {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 12px;
+      }
+      .field { display: flex; flex-direction: column; gap: 6px; }
+      .field span { color: var(--muted); font-size: 12px; }
+      .color-row {
+        display: flex; align-items: center; gap: 8px;
+        background: var(--panel-2);
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        padding: 5px 8px;
+      }
+      input[type="color"] {
+        -webkit-appearance: none;
+        appearance: none;
+        width: 28px; height: 28px;
+        padding: 0; border: none; border-radius: 6px;
+        background: none; cursor: pointer;
+      }
+      input[type="color"]::-webkit-color-swatch-wrapper { padding: 0; }
+      input[type="color"]::-webkit-color-swatch { border: none; border-radius: 6px; }
+      input.hex {
+        flex: 1; min-width: 0;
+        background: transparent; border: none; outline: none;
+        color: var(--text); font: 13px/1 "Consolas", monospace;
+        user-select: text;
+      }
+
+      .switch { display: flex; align-items: center; gap: 10px; }
+      .switch input { width: 16px; height: 16px; accent-color: var(--accent); cursor: pointer; }
+
+      .slider { display: flex; flex-direction: column; gap: 4px; }
+      .slider .top { display: flex; justify-content: space-between; font-size: 12.5px; }
+      .slider .top b { color: var(--text); font-weight: 600; }
+      input[type="range"] {
+        -webkit-appearance: none;
+        width: 100%; height: 6px; border-radius: 999px;
+        background: var(--panel-2); outline: none; cursor: pointer;
+      }
+      input[type="range"]::-webkit-slider-thumb {
+        -webkit-appearance: none;
+        width: 16px; height: 16px; border-radius: 50%;
+        background: var(--accent); border: 2px solid #fff;
+      }
+
+      footer {
+        display: flex; align-items: center; gap: 10px;
+        padding: 12px 22px;
+        border-top: 1px solid var(--line);
+        background: var(--bg);
+      }
+      #status { flex: 1; color: var(--muted); font-size: 12.5px; }
+      button.primary, button.ghost {
+        font: inherit;
+        padding: 9px 18px;
+        border-radius: 8px;
+        cursor: pointer;
+        border: 1px solid transparent;
+      }
+      button.primary { background: var(--accent); color: #fff; }
+      button.primary:hover { background: var(--accent-2); }
+      button.ghost { background: transparent; color: var(--muted); border-color: var(--line); }
+      button.ghost:hover { color: var(--text); }
+
+      .hint { color: var(--muted); font-size: 12px; margin: 10px 0 0; }
+      .warn { color: #f0b232; }
+
+      textarea {
+        width: 100%;
+        min-height: 210px;
+        resize: vertical;
+        background: var(--panel-2);
+        color: var(--text);
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        padding: 10px 12px;
+        font: 12.5px/1.55 "Consolas", monospace;
+        outline: none;
+        user-select: text;
+      }
+      textarea:focus { border-color: var(--accent); }
+      input[type="file"] { color: var(--muted); font-size: 12px; max-width: 100%; }
+    </style>
+  </head>
+  <body>
+    <header>
+      <h1>Rustcord — настройки</h1>
+      <p>Цвета, снег и масштаб применяются к окну Discord сразу после сохранения.</p>
+    </header>
+
+    <div class="master">
+      <input type="checkbox" id="modsEnabled" />
+      <label for="modsEnabled">
+        <b>Включить кастомизацию</b>
+        <small>
+          Скрипт добавляет только оформление и снег. Discord формально запрещает
+          модифицированные клиенты — риск бана низкий, но он есть. Выключи галочку,
+          чтобы вернуть оригинальный вид.
+        </small>
+      </label>
+    </div>
+
+    <nav>
+      <button data-tab="colors" class="active">Цвета</button>
+      <button data-tab="snow">Снег</button>
+      <button data-tab="ui">Интерфейс</button>
+      <button data-tab="custom">Кастом</button>
+    </nav>
+
+    <main>
+      <section id="tab-colors" class="active">
+        <div class="card">
+          <h2>Пресеты</h2>
+          <div class="presets" id="presets"></div>
+          <p class="hint">Выбери готовую схему или настрой каждый цвет вручную.</p>
+        </div>
+
+        <div class="card">
+          <h2>Свои цвета</h2>
+          <div class="grid">
+            <label class="field"><span>Акцент (кнопки, ссылки)</span>
+              <div class="color-row"><input type="color" id="accent" /><input class="hex" id="accentHex" /></div>
+            </label>
+            <label class="field"><span>Основной фон</span>
+              <div class="color-row"><input type="color" id="bgPrimary" /><input class="hex" id="bgPrimaryHex" /></div>
+            </label>
+            <label class="field"><span>Фон панелей</span>
+              <div class="color-row"><input type="color" id="bgSecondary" /><input class="hex" id="bgSecondaryHex" /></div>
+            </label>
+            <label class="field"><span>Фон сайдбара и полей</span>
+              <div class="color-row"><input type="color" id="bgTertiary" /><input class="hex" id="bgTertiaryHex" /></div>
+            </label>
+            <label class="field"><span>Текст</span>
+              <div class="color-row"><input type="color" id="text" /><input class="hex" id="textHex" /></div>
+            </label>
+            <label class="field"><span>Приглушённый текст</span>
+              <div class="color-row"><input type="color" id="muted" /><input class="hex" id="mutedHex" /></div>
+            </label>
+          </div>
+        </div>
+      </section>
+
+      <section id="tab-snow">
+        <div class="card">
+          <h2>Снегопад</h2>
+          <div class="switch" style="margin-bottom: 16px">
+            <input type="checkbox" id="snowEnabled" />
+            <label for="snowEnabled">Включить снег</label>
+          </div>
+          <div class="slider" style="margin-bottom: 14px">
+            <div class="top"><span>Плотность</span><b id="densityVal">120</b></div>
+            <input type="range" id="density" min="20" max="400" step="10" />
+          </div>
+          <div class="slider" style="margin-bottom: 14px">
+            <div class="top"><span>Скорость</span><b id="speedVal">1.0×</b></div>
+            <input type="range" id="speed" min="0.2" max="3" step="0.1" />
+          </div>
+          <div class="slider" style="margin-bottom: 14px">
+            <div class="top"><span>Размер хлопьев</span><b id="sizeVal">1.6</b></div>
+            <input type="range" id="size" min="0.5" max="4" step="0.1" />
+          </div>
+          <div class="slider">
+            <div class="top"><span>Ветер</span><b id="windVal">0.6</b></div>
+            <input type="range" id="wind" min="0" max="2" step="0.1" />
+          </div>
+        </div>
+
+        <div class="card">
+          <h2>Стиль снега</h2>
+          <div class="presets" id="snowStyle">
+            <button class="preset active" data-style="telegram">Как в Telegram</button>
+            <button class="preset" data-style="classic">Классика</button>
+          </div>
+          <p class="hint">
+            «Как в Telegram» — мягкие пушистые снежинки в три слоя глубины:
+            дальние мельче и бледнее, ближние крупнее и быстрее. Снежинки
+            разлетаются от курсора.
+          </p>
+        </div>
+
+        <div class="card">
+          <h2>Цвет снега</h2>
+          <div class="presets" id="snowColors">
+            <button class="preset active" data-color="#ffffff"><span class="swatch"><i style="background:#ffffff"></i></span>Белый</button>
+            <button class="preset" data-color="#bfe3ff"><span class="swatch"><i style="background:#bfe3ff"></i></span>Ледяной</button>
+            <button class="preset" data-color="#ffd1e8"><span class="swatch"><i style="background:#ffd1e8"></i></span>Розовый</button>
+            <button class="preset" data-color="#ffe9a8"><span class="swatch"><i style="background:#ffe9a8"></i></span>Золотой</button>
+            <label class="preset" style="cursor:pointer">
+              <input type="color" id="snowColor" />
+              <span>Свой</span>
+            </label>
+          </div>
+        </div>
+      </section>
+
+      <section id="tab-ui">
+        <div class="card">
+          <h2>Масштаб интерфейса</h2>
+          <div class="slider">
+            <div class="top"><span>Масштаб</span><b id="zoomVal">100%</b></div>
+            <input type="range" id="zoom" min="80" max="125" step="5" />
+          </div>
+          <p class="hint">80 % — больше сообщений на экране, 125 % — крупнее текст.</p>
+        </div>
+        <div class="card">
+          <h2>Подсказки</h2>
+          <p class="hint" style="margin:0">
+            Настройки лежат в <code>%APPDATA%\dev.aapas.rustcord\settings.json</code>.
+            Клиент открывает это окно из меню в трее: ПКМ по иконке → «Настройки…».
+          </p>
+        </div>
+      </section>
+
+      <section id="tab-custom">
+        <div class="card">
+          <h2>Фон чата</h2>
+          <div class="field" style="margin-bottom: 12px">
+            <span>Ссылка на картинку (https://…)</span>
+            <div class="color-row">
+              <input class="hex" id="bgUrl" placeholder="https://example.com/art.jpg" />
+              <button class="ghost" id="bgClear" style="padding: 4px 10px">Убрать</button>
+            </div>
+          </div>
+          <div class="switch" style="margin-bottom: 14px">
+            <input type="file" id="bgFile" accept="image/*" />
+            <span style="color: var(--muted); font-size: 12.5px" id="bgInfo">или файл с диска, до 2 МБ</span>
+          </div>
+          <div class="slider">
+            <div class="top"><span>Затемнение</span><b id="dimVal">35%</b></div>
+            <input type="range" id="dim" min="0" max="85" step="5" />
+          </div>
+          <p class="hint">
+            Картинка ложится под сообщения в области чата и растягивается по окну.
+            Файл с диска хранится прямо в настройках, так что работает без интернета.
+          </p>
+        </div>
+
+        <div class="card">
+          <h2>Свой CSS</h2>
+          <textarea id="customCss" spellcheck="false" placeholder="/* например: */
+[class*=&quot;message_&quot;] { border-radius: 12px; }"></textarea>
+          <p class="hint">
+            Применяется последним — можно переопределить что угодно. Пустое поле
+            означает, что свой CSS не внедряется.
+          </p>
+        </div>
+      </section>
+    </main>
+
+    <footer>
+      <span id="status"></span>
+      <button class="ghost" id="reset">Сбросить</button>
+      <button class="primary" id="apply">Применить</button>
+    </footer>
+
+    <script>
+      const invoke = window.__TAURI__?.core?.invoke;
+      const PRESETS = {
+        discord:  { accent: '#5865f2', bgPrimary: '#313338', bgSecondary: '#2b2d31', bgTertiary: '#1e1f22', text: '#dbdee1', muted: '#949ba4' },
+        amoled:   { accent: '#5865f2', bgPrimary: '#000000', bgSecondary: '#0a0a0a', bgTertiary: '#000000', text: '#f2f3f5', muted: '#80848e' },
+        midnight: { accent: '#7289da', bgPrimary: '#131a2a', bgSecondary: '#0d1422', bgTertiary: '#080d17', text: '#dbe4ff', muted: '#8b9bc4' },
+        nord:     { accent: '#88c0d0', bgPrimary: '#2e3440', bgSecondary: '#2b303b', bgTertiary: '#242933', text: '#eceff4', muted: '#9aa4b8' },
+        sakura:   { accent: '#f472b6', bgPrimary: '#2b1f2a', bgSecondary: '#231a22', bgTertiary: '#1a121a', text: '#ffe4f1', muted: '#c9a0b8' },
+      };
+      const PRESET_NAMES = {
+        discord: 'Discord', amoled: 'AMOLED', midnight: 'Полночь', nord: 'Nord', sakura: 'Сакура',
+      };
+      const FIELDS = ['accent', 'bgPrimary', 'bgSecondary', 'bgTertiary', 'text', 'muted'];
+
+      let presetName = 'discord';
+      let snowStyle = 'telegram';
+      let backgroundValue = '';
+      let previewTimer = 0;
+      let previewReady = false;
+      let loadedSettings = {};
+      const $ = (id) => document.getElementById(id);
+
+      function status(text, bad) {
+        const el = $('status');
+        el.textContent = text;
+        el.style.color = bad ? 'var(--danger)' : 'var(--muted)';
+      }
+
+      // Живой предпросмотр: применяем к окну Discord, но не пишем на диск.
+      function schedulePreview() {
+        if (!previewReady || !invoke) return;
+        window.clearTimeout(previewTimer);
+        previewTimer = window.setTimeout(() => {
+          invoke('preview_settings', { settings: collect() }).catch(() => {});
+        }, 160);
+      }
+
+      function buildPresets() {
+        const box = $('presets');
+        box.innerHTML = '';
+        for (const [name, colors] of Object.entries(PRESETS)) {
+          const btn = document.createElement('button');
+          btn.className = 'preset' + (name === presetName ? ' active' : '');
+          btn.innerHTML = '<span class="swatch">' +
+            `<i style="background:${colors.accent}"></i>` +
+            `<i style="background:${colors.bgSecondary}"></i>` +
+            `<i style="background:${colors.bgPrimary}"></i>` +
+            '</span>' + (PRESET_NAMES[name] || name);
+          btn.onclick = () => {
+            presetName = name;
+            for (const f of FIELDS) setColor(f, colors[f]);
+            buildPresets();
+            schedulePreview();
+          };
+          box.appendChild(btn);
+        }
+      }
+
+      function setColor(field, value) {
+        $(field).value = value;
+        $(field + 'Hex').value = value;
+      }
+
+      function markCustom() {
+        presetName = 'custom';
+        document.querySelectorAll('#presets .preset').forEach((b) => b.classList.remove('active'));
+      }
+
+      function fill(settings) {
+        loadedSettings = settings;
+        presetName = settings.colors?.preset || 'custom';
+        const c = settings.colors || {};
+        for (const f of FIELDS) {
+          if (c[f]) setColor(f, c[f]);
+        }
+        buildPresets();
+
+        $('modsEnabled').checked = settings.modsEnabled !== false;
+
+        const s = settings.snow || {};
+        $('snowEnabled').checked = !!s.enabled;
+        snowStyle = s.style === 'classic' ? 'classic' : 'telegram';
+        syncSnowStyle();
+        $('density').value = s.density ?? 120;
+        $('speed').value = s.speed ?? 1;
+        $('size').value = s.size ?? 1.6;
+        $('wind').value = s.wind ?? 0.6;
+        $('snowColor').value = s.color || '#ffffff';
+        syncSnowLabels();
+        syncSnowSwatches(s.color || '#ffffff');
+
+        $('zoom').value = Math.round((settings.zoom || 1) * 100);
+        syncZoomLabel();
+
+        const cu = settings.custom || {};
+        $('customCss').value = cu.css || '';
+        backgroundValue = cu.background || '';
+        $('bgUrl').value = /^https?:\/\//i.test(backgroundValue) ? backgroundValue : '';
+        $('dim').value = Math.round((cu.dim ?? 0.35) * 100);
+        syncDim();
+        syncBgInfo();
+      }
+
+      function collect() {
+        const base = JSON.parse(JSON.stringify(loadedSettings || {}));
+        return Object.assign(base, {
+          modsEnabled: $('modsEnabled').checked,
+          zoom: Number($('zoom').value) / 100,
+          colors: {
+            preset: presetName,
+            accent: $('accent').value,
+            bgPrimary: $('bgPrimary').value,
+            bgSecondary: $('bgSecondary').value,
+            bgTertiary: $('bgTertiary').value,
+            text: $('text').value,
+            muted: $('muted').value,
+          },
+          snow: {
+            enabled: $('snowEnabled').checked,
+            style: snowStyle,
+            density: Number($('density').value),
+            speed: Number($('speed').value),
+            size: Number($('size').value),
+            wind: Number($('wind').value),
+            color: $('snowColor').value,
+          },
+          custom: Object.assign({}, base.custom || {}, {
+            css: $('customCss').value,
+            background: backgroundValue,
+            dim: Number($('dim').value) / 100,
+          }),
+        });
+      }
+
+      function syncSnowLabels() {        $('densityVal').textContent = $('density').value;
+        $('speedVal').textContent = Number($('speed').value).toFixed(1) + '×';
+        $('sizeVal').textContent = Number($('size').value).toFixed(1);
+        $('windVal').textContent = Number($('wind').value).toFixed(1);
+      }
+
+      function syncZoomLabel() {
+        $('zoomVal').textContent = $('zoom').value + '%';
+      }
+
+      function syncDim() {
+        $('dimVal').textContent = $('dim').value + '%';
+      }
+
+      function syncBgInfo() {
+        const info = $('bgInfo');
+        if (/^data:image\//i.test(backgroundValue)) {
+          const kb = Math.round((backgroundValue.length * 0.75) / 1024);
+          info.textContent = 'загружен файл с диска (' + kb + ' КБ)';
+        } else {
+          info.textContent = 'или файл с диска, до 2 МБ';
+        }
+      }
+
+      function syncSnowStyle() {
+        document.querySelectorAll('#snowStyle .preset').forEach((btn) => {
+          btn.classList.toggle('active', btn.dataset.style === snowStyle);
+        });
+      }
+
+      function syncSnowSwatches(color) {
+        document.querySelectorAll('#snowColors .preset').forEach((b) => {
+          b.classList.toggle('active', (b.dataset.color || '').toLowerCase() === color.toLowerCase());
+        });
+      }
+
+      for (const f of FIELDS) {
+        $(f).addEventListener('input', () => {
+          $(f + 'Hex').value = $(f).value;
+          markCustom();
+        });
+        $(f + 'Hex').addEventListener('change', () => {
+          const v = $(f + 'Hex').value.trim();
+          if (/^#[0-9a-f]{6}$/i.test(v)) setColor(f, v.toLowerCase());
+          else $(f + 'Hex').value = $(f).value;
+          markCustom();
+        });
+      }
+
+      for (const id of ['density', 'speed', 'size', 'wind']) {
+        $(id).addEventListener('input', syncSnowLabels);
+      }
+      $('zoom').addEventListener('input', syncZoomLabel);
+      $('dim').addEventListener('input', syncDim);
+
+      $('bgUrl').addEventListener('change', () => {
+        const value = $('bgUrl').value.trim();
+        if (!value) {
+          backgroundValue = '';
+        } else if (/^(https?:\/\/|data:image\/)/i.test(value)) {
+          backgroundValue = value;
+        } else {
+          status('Нужна ссылка http(s):// или файл с диска', true);
+          $('bgUrl').value = /^https?:\/\//i.test(backgroundValue) ? backgroundValue : '';
+        }
+        syncBgInfo();
+      });
+
+      $('bgClear').onclick = () => {
+        backgroundValue = '';
+        $('bgUrl').value = '';
+        $('bgFile').value = '';
+        syncBgInfo();
+      };
+
+      $('bgFile').addEventListener('change', () => {
+        const file = $('bgFile').files && $('bgFile').files[0];
+        if (!file) return;
+        if (file.size > 2 * 1024 * 1024) {
+          status('Файл больше 2 МБ — выбери картинку поменьше', true);
+          $('bgFile').value = '';
+          return;
+        }
+        const reader = new FileReader();
+        reader.onload = () => {
+          backgroundValue = String(reader.result || '');
+          $('bgUrl').value = '';
+          syncBgInfo();
+          status('Файл загружен — нажми «Применить»');
+        };
+        reader.onerror = () => status('Не удалось прочитать файл', true);
+        reader.readAsDataURL(file);
+      });
+
+      $('snowColor').addEventListener('input', () => syncSnowSwatches($('snowColor').value));
+      document.querySelectorAll('#snowColors .preset[data-color]').forEach((btn) => {
+        btn.onclick = () => {
+          $('snowColor').value = btn.dataset.color;
+          syncSnowSwatches(btn.dataset.color);
+        };
+      });
+
+      document.querySelectorAll('#snowStyle .preset').forEach((btn) => {
+        btn.onclick = () => {
+          snowStyle = btn.dataset.style;
+          syncSnowStyle();
+        };
+      });
+
+      document.querySelectorAll('nav button').forEach((btn) => {
+        btn.onclick = () => {
+          document.querySelectorAll('nav button').forEach((b) => b.classList.toggle('active', b === btn));
+          document.querySelectorAll('section').forEach((s) => s.classList.toggle('active', s.id === 'tab-' + btn.dataset.tab));
+        };
+      });
+
+      $('apply').onclick = async () => {
+        if (!invoke) return status('Нет доступа к Rust-командам', true);
+        try {
+          await invoke('save_settings', { settings: collect() });
+          status('Сохранено и применено ✓');
+        } catch (e) {
+          status('Ошибка: ' + e, true);
+        }
+      };
+
+      $('reset').onclick = async () => {
+        if (!invoke) return status('Нет доступа к Rust-командам', true);
+        try {
+          const fresh = await invoke('reset_settings');
+          fill(fresh);
+          status('Настройки сброшены');
+        } catch (e) {
+          status('Ошибка: ' + e, true);
+        }
+      };
+
+      $('modsEnabled').addEventListener('change', () => {
+        status('Не забудь нажать «Применить»');
+      });
+
+      document.querySelectorAll('input, select, textarea').forEach((el) => {
+        el.addEventListener('input', schedulePreview);
+        el.addEventListener('change', schedulePreview);
+      });
+
+      (async () => {
+        if (!invoke) return status('Нет доступа к Rust-командам', true);
+        try {
+          fill(await invoke('get_settings'));
+          previewReady = true;
+          status('Готово');
+        } catch (e) {
+          status('Ошибка: ' + e, true);
+        }
+      })();
+    </script>
+  </body>
+</html>

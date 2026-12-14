@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-audio-diag"
+description = "Enables the audio_diag command without any pre-configured scope."
+commands.allow = ["audio_diag"]
+
+[[permission]]
+identifier = "deny-audio-diag"
+description = "Denies the audio_diag command without any pre-configured scope."
+commands.deny = ["audio_diag"]
