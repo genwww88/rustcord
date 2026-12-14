@@ -1734,6 +1734,60 @@ li[id^="chat-messages-"] > div[class*="message"],
     window.__RC_OPEN_PANEL__ = openPanel;
   }
 
+  // Нативные штуки: хоткеи mute/deafen, уведомления, счётчик непрочитанных.
+  function installNativeBridge() {
+    const invokeNative = (command, args) => {
+      const api = window.__TAURI__ && window.__TAURI__.core;
+      return api ? api.invoke(command, args) : Promise.reject(new Error('ipc'));
+    };
+
+    window.__RC_TOGGLE__ = (action) => {
+      const patterns =
+        action === 'mute'
+          ? [/отключить микрофон/i, /включить микрофон/i, /^mute$/i, /^unmute$/i, /mute microphone/i]
+          : [/отключить звук/i, /включить звук/i, /^deafen$/i, /^undeafen$/i, /наушник/i];
+      const nodes = document.querySelectorAll('button[aria-label], [role="button"][aria-label]');
+      for (const node of nodes) {
+        const label = node.getAttribute('aria-label') || '';
+        if (patterns.some((re) => re.test(label))) {
+          node.click();
+          return label;
+        }
+      }
+      return null;
+    };
+
+    // Уведомления Discord -> системные (Windows toast / Linux).
+    try {
+      const NativeNotification = function (title, options) {
+        const opts = options || {};
+        invokeNative('native_notify', {
+          title: String(title || ''),
+          body: String(opts.body || ''),
+        }).catch(() => {});
+        this.title = title;
+        this.body = opts.body || '';
+        this.onclick = null;
+        this.onclose = null;
+      };
+      NativeNotification.permission = 'granted';
+      NativeNotification.requestPermission = () => Promise.resolve('granted');
+      NativeNotification.prototype.close = function () {};
+      window.Notification = NativeNotification;
+    } catch (_) {}
+
+    // «(5) Discord» в заголовке -> подсказка трея.
+    let lastCount = -1;
+    window.setInterval(() => {
+      const match = /^\((\d+)\)/.exec(document.title || '');
+      const count = match ? parseInt(match[1], 10) : 0;
+      if (count !== lastCount) {
+        lastCount = count;
+        invokeNative('set_unread', { count }).catch(() => {});
+      }
+    }, 4000);
+  }
+
   function boot() {
     if (!IS_TOP) {
       // Во фреймах нужен только перехват демонстрации экрана.
@@ -1742,6 +1796,7 @@ li[id^="chat-messages-"] > div[class*="message"],
     }
     apply(state);
     installPeerConnectionPatch();
+    installNativeBridge();
     if (PLATFORM === 'windows') installScreenShareShim();
     // Discord пересоздаёт узлы при навигации внутри SPA — возвращаем свои элементы.
     window.setInterval(() => {

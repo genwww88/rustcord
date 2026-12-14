@@ -24,6 +24,8 @@ fn main() {
                 "audio_pull",
                 "audio_diag",
                 "restart_client",
+                "native_notify",
+                "set_unread",
             ]),
         ),
     )

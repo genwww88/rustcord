@@ -22,6 +22,8 @@
     "allow-audio-stop",
     "allow-audio-pull",
     "allow-audio-diag",
-    "allow-restart-client"
+    "allow-restart-client",
+    "allow-native-notify",
+    "allow-set-unread"
   ]
 }

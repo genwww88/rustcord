@@ -143,6 +143,40 @@ fn get_settings(state: State<'_, AppState>) -> Settings {
         .unwrap_or_default()
 }
 
+/// Нативное уведомление (вызывается из шима Notification в странице).
+#[tauri::command]
+fn native_notify(app: AppHandle, title: String, body: String) -> Result<(), String> {
+    use tauri_plugin_notification::NotificationExt;
+    app.notification()
+        .builder()
+        .title(title)
+        .body(body)
+        .show()
+        .map_err(|e| e.to_string())
+}
+
+/// Обновляет подсказку в трее числом непрочитанных.
+#[tauri::command]
+fn set_unread(app: AppHandle, count: u32) {
+    if let Some(tray) = app.tray_by_id("main-tray") {
+        let tip = if count > 0 {
+            format!("Rustcord — {count} непрочитанных")
+        } else {
+            "Rustcord".to_string()
+        };
+        let _ = tray.set_tooltip(Some(&tip));
+    }
+}
+
+/// Переключает микрофон или наушники в окне Discord.
+fn toggle_discord(app: &AppHandle, action: &str) {
+    if let Some(window) = app.get_webview_window("main") {
+        let _ = window.eval(format!(
+            "window.__RC_TOGGLE__ && window.__RC_TOGGLE__('{action}')"
+        ));
+    }
+}
+
 /// Перезапускает клиент (нужно для применения прокси).
 #[tauri::command]
 fn restart_client(app: AppHandle) -> Result<(), String> {
@@ -352,6 +386,8 @@ fn main() {
         }))
         // Запоминает размер/позицию/развёрнутость окон между запусками.
         .plugin(tauri_plugin_window_state::Builder::default().build())
+        .plugin(tauri_plugin_notification::init())
+        .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .invoke_handler(tauri::generate_handler![
             get_settings,
             save_settings,
@@ -369,7 +405,9 @@ fn main() {
             audio_stop,
             audio_pull,
             audio_diag,
-            restart_client
+            restart_client,
+            native_notify,
+            set_unread
         ])
         .setup(|app| {
             let settings = settings::load(&app.handle());
@@ -498,6 +536,24 @@ fn main() {
                 tray = tray.icon(icon.clone());
             }
             tray.build(app)?;
+
+            // Глобальные хоткеи: Ctrl+Shift+M — микрофон, Ctrl+Shift+D — наушники.
+            {
+                use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Modifiers, Shortcut, ShortcutState};
+                let modifiers = Some(Modifiers::CONTROL | Modifiers::SHIFT);
+                let mute = Shortcut::new(modifiers, Code::KeyM);
+                let deafen = Shortcut::new(modifiers, Code::KeyD);
+                let _ = app.global_shortcut().on_shortcut(mute, |app, _shortcut, event| {
+                    if event.state == ShortcutState::Pressed {
+                        toggle_discord(app, "mute");
+                    }
+                });
+                let _ = app.global_shortcut().on_shortcut(deafen, |app, _shortcut, event| {
+                    if event.state == ShortcutState::Pressed {
+                        toggle_discord(app, "deafen");
+                    }
+                });
+            }
 
             // `rustcord.exe --settings` открывает настройки сразу.
             if std::env::args().skip(1).any(|arg| arg == "--settings") {
