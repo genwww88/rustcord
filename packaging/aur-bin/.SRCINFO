@@ -1,0 +1,25 @@
+pkgbase = rustcord-bin
+	pkgdesc = Discord client on Rust (Tauri) with theming, screen share and proxy support (prebuilt)
+	pkgver = 0.14.1
+	pkgrel = 1
+	url = https://github.com/genwww88/rustcord
+	arch = x86_64
+	license = MIT
+	provides = rustcord
+	conflicts = rustcord
+	depends = webkit2gtk-4.1
+	depends = gtk3
+	depends = libayatana-appindicator
+	depends = openssl
+	depends = librsvg
+	depends = libx11
+	depends = libpulse
+	optdepends = grim: захват экрана в Wayland (Hyprland)
+	source = https://github.com/genwww88/rustcord/releases/download/v0.14.1/rustcord-linux-x86_64
+	source = https://github.com/genwww88/rustcord/raw/v0.14.1/packaging/rustcord.desktop
+	source = https://github.com/genwww88/rustcord/raw/v0.14.1/icons/icon.png
+	sha256sums = SKIP
+	sha256sums = SKIP
+	sha256sums = SKIP
+
+pkgname = rustcord-bin

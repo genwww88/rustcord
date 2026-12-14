@@ -1,0 +1,32 @@
+# Maintainer: aapas <aapas@users.noreply.github.com>
+pkgname=rustcord-bin
+pkgver=0.14.1
+pkgrel=1
+pkgdesc="Discord client on Rust (Tauri) with theming, screen share and proxy support (prebuilt)"
+arch=('x86_64')
+url="https://github.com/genwww88/rustcord"
+license=('MIT')
+provides=('rustcord')
+conflicts=('rustcord')
+depends=(
+  'webkit2gtk-4.1'
+  'gtk3'
+  'libayatana-appindicator'
+  'openssl'
+  'librsvg'
+  'libx11'
+  'libpulse'
+)
+optdepends=('grim: захват экрана в Wayland (Hyprland)')
+source=(
+  "$url/releases/download/v$pkgver/rustcord-linux-x86_64"
+  "$url/raw/v$pkgver/packaging/rustcord.desktop"
+  "$url/raw/v$pkgver/icons/icon.png"
+)
+sha256sums=('SKIP' 'SKIP' 'SKIP')
+
+package() {
+  install -Dm755 "$srcdir/rustcord-linux-x86_64" "$pkgdir/usr/bin/rustcord"
+  install -Dm644 "$srcdir/rustcord.desktop" "$pkgdir/usr/share/applications/rustcord.desktop"
+  install -Dm644 "$srcdir/icon.png" "$pkgdir/usr/share/pixmaps/rustcord.png"
+}

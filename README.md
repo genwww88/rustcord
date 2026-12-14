@@ -101,6 +101,15 @@ cd rustcord/packaging/arch
 makepkg -si
 ```
 
+Или предсобранный бинарник (быстрее, без компиляции):
+
+```bash
+cd rustcord/packaging/aur-bin
+makepkg -si
+```
+
+После публикации в AUR: `yay -S rustcord-bin`.
+
 Зависимости: `webkit2gtk-4.1`, `gtk3`, `libayatana-appindicator`, `openssl`,
 `librsvg`, `libx11`, `libpulse`, `cargo`, `pkgconf`.
 

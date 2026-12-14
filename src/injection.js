@@ -1396,8 +1396,8 @@ li[id^="chat-messages-"] > div[class*="message"],
         const note = document.createElement('p');
         note.className = 'hint';
         note.textContent =
-          'На Linux: демонстрация экрана работает в X11-сессии (Wayland пока нет), ' +
-          'системный звук — через PulseAudio/PipeWire.';
+          'На Linux: демонстрация экрана в X11 — напрямую, в Wayland (Hyprland) — через grim ' +
+          '(pacman -S grim). Системный звук — PulseAudio/PipeWire.';
         streamPanel.insertBefore(note, streamPanel.firstChild);
       }
     }

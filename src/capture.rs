@@ -104,6 +104,7 @@ fn worker() {
         let started = Instant::now();
         let width = MAX_WIDTH.load(Ordering::SeqCst);
         let quality = JPEG_QUALITY.load(Ordering::SeqCst) as u8;
+        #[allow(unused_mut)]
         let mut produced = false;
 
         #[cfg(windows)]
@@ -582,7 +583,7 @@ mod imp {
                 0,
                 width,
                 height,
-                xlib::AllPlanes,
+                !0u64 as std::os::raw::c_ulong,
                 xlib::ZPixmap,
             );
             if image.is_null() {
