@@ -432,13 +432,138 @@ mod imp {
 
 #[cfg(target_os = "linux")]
 mod imp {
+    use std::io::Read;
+    use std::process::{Command, Stdio};
     use x11::xlib;
 
     pub fn grab_jpeg(max_width: u32, quality: u8) -> Result<Vec<u8>, String> {
         if std::env::var_os("WAYLAND_DISPLAY").is_some() {
-            return Err("Wayland: захват экрана пока не поддержан, нужна X11-сессия".into());
+            grab_wayland(max_width, quality)
+        } else {
+            grab_x11(max_width, quality)
+        }
+    }
+
+    /// Hyprland/wlroots: снимаем кадр через `grim` (PPM в stdout).
+    fn grab_wayland(max_width: u32, quality: u8) -> Result<Vec<u8>, String> {
+        let mut child = Command::new("grim")
+            .args(["-t", "ppm", "-"])
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null())
+            .spawn()
+            .map_err(|_| "для Wayland установите grim: pacman -S grim".to_string())?;
+
+        let mut output = Vec::new();
+        if let Some(mut stdout) = child.stdout.take() {
+            stdout
+                .read_to_end(&mut output)
+                .map_err(|e| format!("не удалось прочитать кадр grim: {e}"))?;
+        }
+        let status = child.wait().map_err(|e| e.to_string())?;
+        if !status.success() {
+            return Err("grim не смог снять экран (проверьте сессию Hyprland)".into());
         }
 
+        let (width, height, pixels) = parse_ppm(&output)?;
+        let (target_w, target_h) = target_size(width, height, max_width);
+        let rgb = scale_rgb_nearest(pixels, width, height, target_w, target_h);
+        super::encode_rgb(&rgb, target_w, target_h, quality)
+    }
+
+    fn parse_ppm(data: &[u8]) -> Result<(u32, u32, &[u8]), String> {
+        let mut pos = 0usize;
+        let magic = next_token(data, &mut pos).ok_or("пустой ответ grim")?;
+        if magic != "P6" {
+            return Err(format!("неожиданный формат кадра: {magic}"));
+        }
+        let width: u32 = next_token(data, &mut pos)
+            .ok_or("нет ширины")?
+            .parse()
+            .map_err(|_| "битая ширина")?;
+        let height: u32 = next_token(data, &mut pos)
+            .ok_or("нет высоты")?
+            .parse()
+            .map_err(|_| "битая высота")?;
+        let maxval: u32 = next_token(data, &mut pos)
+            .ok_or("нет maxval")?
+            .parse()
+            .map_err(|_| "битый maxval")?;
+        if maxval != 255 {
+            return Err("неподдерживаемый PPM (maxval != 255)".into());
+        }
+        if pos < data.len() {
+            pos += 1;
+        }
+        let needed = (width as usize) * (height as usize) * 3;
+        if data.len() < pos + needed {
+            return Err("кадр grim обрезан".into());
+        }
+        Ok((width, height, &data[pos..pos + needed]))
+    }
+
+    fn next_token<'a>(data: &'a [u8], pos: &mut usize) -> Option<String> {
+        while *pos < data.len() {
+            let byte = data[*pos];
+            if byte == b'#' {
+                while *pos < data.len() && data[*pos] != b'\n' {
+                    *pos += 1;
+                }
+            } else if byte.is_ascii_whitespace() {
+                *pos += 1;
+            } else {
+                break;
+            }
+        }
+        let start = *pos;
+        while *pos < data.len() && !data[*pos].is_ascii_whitespace() {
+            *pos += 1;
+        }
+        if start == *pos {
+            None
+        } else {
+            Some(String::from_utf8_lossy(&data[start..*pos]).to_string())
+        }
+    }
+
+    fn target_size(width: u32, height: u32, max_width: u32) -> (u32, u32) {
+        if max_width > 0 && width > max_width {
+            let scaled = ((height as u64 * max_width as u64) / width as u64).max(1);
+            (max_width, scaled as u32)
+        } else {
+            (width, height)
+        }
+    }
+
+    fn scale_rgb_nearest(
+        source: &[u8],
+        width: u32,
+        height: u32,
+        target_w: u32,
+        target_h: u32,
+    ) -> Vec<u8> {
+        if target_w == width && target_h == height {
+            return source.to_vec();
+        }
+        let mut out = vec![0u8; (target_w as usize) * (target_h as usize) * 3];
+        let xs: Vec<usize> = (0..target_w as usize)
+            .map(|x| x * width as usize / target_w as usize)
+            .collect();
+        for y in 0..target_h as usize {
+            let source_y = y * height as usize / target_h as usize;
+            let row = source_y * (width as usize) * 3;
+            let mut to = y * (target_w as usize) * 3;
+            for &source_x in &xs {
+                let from = row + source_x * 3;
+                out[to] = source[from];
+                out[to + 1] = source[from + 1];
+                out[to + 2] = source[from + 2];
+                to += 3;
+            }
+        }
+        out
+    }
+
+    fn grab_x11(max_width: u32, quality: u8) -> Result<Vec<u8>, String> {
         unsafe {
             let display = xlib::XOpenDisplay(std::ptr::null());
             if display.is_null() {
@@ -518,7 +643,7 @@ mod imp {
     }
 }
 
-#[cfg(not(windows))]
+#[cfg(not(any(windows, target_os = "linux")))]
 mod imp {
     pub fn grab_jpeg(_max_width: u32, _quality: u8) -> Result<Vec<u8>, String> {
         Err("захват экрана реализован только для Windows".into())
