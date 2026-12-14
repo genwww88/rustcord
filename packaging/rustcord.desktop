@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=Rustcord
+GenericName=Discord Client
+Comment=Discord client on Rust with theming, snow and proxy support
+Exec=rustcord %U
+Icon=rustcord
+Terminal=false
+StartupNotify=true
+StartupWMClass=rustcord
+Categories=Network;InstantMessaging;Chat;
+Keywords=discord;chat;voice;

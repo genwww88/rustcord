@@ -425,6 +425,10 @@ mod imp {
 #[cfg(not(windows))]
 mod imp {
     pub fn grab_jpeg(_max_width: u32, _quality: u8) -> Result<Vec<u8>, String> {
-        Err("захват экрана поддержан только на Windows".into())
+        Err("захват экрана реализован только для Windows".into())
+    }
+
+    pub fn bench_stages(_max_width: u32, _quality: u8) -> Result<[f32; 3], String> {
+        Err("захват экрана реализован только для Windows".into())
     }
 }

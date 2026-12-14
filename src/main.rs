@@ -159,6 +159,14 @@ fn restart_client(app: AppHandle) -> Result<(), String> {
             .spawn()
             .map_err(|e| e.to_string())?;
     }
+    #[cfg(not(windows))]
+    {
+        let script = format!("sleep 2; exec '{}'", exe.display().to_string().replace('\'', "'\\''"));
+        std::process::Command::new("sh")
+            .args(["-c", &script])
+            .spawn()
+            .map_err(|e| e.to_string())?;
+    }
     app.exit(0);
     Ok(())
 }
@@ -202,28 +210,47 @@ fn capture_frames() -> u64 {
     capture::produced()
 }
 
-#[cfg(windows)]
 #[tauri::command]
 fn audio_start() -> Result<(u32, u16), String> {
-    crate::audio::start()
+    #[cfg(windows)]
+    {
+        crate::audio::start()
+    }
+    #[cfg(not(windows))]
+    {
+        Err("захват системного звука реализован только для Windows".into())
+    }
 }
 
-#[cfg(windows)]
 #[tauri::command]
 fn audio_stop() {
+    #[cfg(windows)]
     crate::audio::stop();
 }
 
-#[cfg(windows)]
 #[tauri::command]
 fn audio_pull(max_bytes: Option<u32>) -> tauri::ipc::Response {
-    tauri::ipc::Response::new(crate::audio::pull(max_bytes.unwrap_or(8192) as usize))
+    #[cfg(windows)]
+    {
+        tauri::ipc::Response::new(crate::audio::pull(max_bytes.unwrap_or(8192) as usize))
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = max_bytes;
+        tauri::ipc::Response::new(Vec::<u8>::new())
+    }
 }
 
-#[cfg(windows)]
 #[tauri::command]
 fn audio_diag() -> (u64, u64, String) {
-    crate::audio::diag()
+    #[cfg(windows)]
+    {
+        crate::audio::diag()
+    }
+    #[cfg(not(windows))]
+    {
+        (0, 0, "захват звука только в Windows".into())
+    }
 }
 
 /// Диагностика: время одного GPU-снятия кадра.
@@ -339,6 +366,19 @@ fn main() {
                         }
                     }
                     Err(err) => eprintln!("прокси: {err}"),
+                }
+            }
+
+            #[cfg(not(windows))]
+            if settings.proxy.enabled {
+                if let Ok(slot) = PROXY_SERVER.lock() {
+                    if let Some(argument) = slot.as_ref() {
+                        // WebKitGTK/libsoup берут прокси из переменных окружения.
+                        std::env::set_var("http_proxy", argument);
+                        std::env::set_var("https_proxy", argument);
+                        std::env::set_var("HTTP_PROXY", argument);
+                        std::env::set_var("HTTPS_PROXY", argument);
+                    }
                 }
             }
             let zoom = settings.zoom;

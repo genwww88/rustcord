@@ -1,0 +1,37 @@
+name: build
+
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo build --release --locked
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rustcord-windows
+          path: target/release/rustcord.exe
+
+  arch:
+    runs-on: ubuntu-latest
+    container: archlinux:latest
+    steps:
+      - name: Установить зависимости
+        run: |
+          pacman -Sy --noconfirm --needed archlinux-keyring
+          pacman -S --noconfirm --needed base-devel git rust pkgconf \
+            webkit2gtk-4.1 gtk3 libayatana-appindicator openssl librsvg
+      - name: Собрать
+        run: |
+          git clone --depth 1 "https://github.com/${{ github.repository }}.git" /src
+          cd /src
+          cargo build --release --locked
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rustcord-linux
+          path: /src/target/release/rustcord

@@ -5,6 +5,7 @@
   'use strict';
 
   const CFG = __RC_SETTINGS__;
+  const PLATFORM = '__RC_PLATFORM__';
   const IS_TOP = (() => {
     try {
       return window.top === window;
@@ -1389,6 +1390,18 @@ li[id^="chat-messages-"] > div[class*="message"],
       heading.innerHTML = '<span class="h2-icon">' + icon + '</span><span>' + label + '</span>';
     });
 
+    if (PLATFORM !== 'windows') {
+      const streamPanel = root.querySelector('[data-tab-panel="stream"]');
+      if (streamPanel) {
+        const note = document.createElement('p');
+        note.className = 'hint';
+        note.textContent =
+          'На этой платформе демонстрация экрана и системный звук недоступны: ' +
+          'захват реализован через Windows API (DXGI/WASAPI).';
+        streamPanel.insertBefore(note, streamPanel.firstChild);
+      }
+    }
+
     const q = (id) => root.getElementById(id);
     let savedOnce = false;
     let previewTimer = 0;
@@ -1724,12 +1737,12 @@ li[id^="chat-messages-"] > div[class*="message"],
   function boot() {
     if (!IS_TOP) {
       // Во фреймах нужен только перехват демонстрации экрана.
-      installScreenShareShim();
+      if (PLATFORM === 'windows') installScreenShareShim();
       return;
     }
     apply(state);
     installPeerConnectionPatch();
-    installScreenShareShim();
+    if (PLATFORM === 'windows') installScreenShareShim();
     // Discord пересоздаёт узлы при навигации внутри SPA — возвращаем свои элементы.
     window.setInterval(() => {
       if (!modsOn()) return;

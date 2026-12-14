@@ -9,5 +9,10 @@ const TEMPLATE: &str = include_str!("injection.js");
 
 pub fn script(settings: &Settings) -> String {
     let json = serde_json::to_string(settings).unwrap_or_else(|_| "null".to_string());
-    TEMPLATE.replace("__RC_SETTINGS__", &json)
+    TEMPLATE
+        .replace("__RC_SETTINGS__", &json)
+        .replace(
+            "__RC_PLATFORM__",
+            if cfg!(windows) { "windows" } else { "linux" },
+        )
 }
