@@ -4,7 +4,7 @@ pkgver=0.11.0
 pkgrel=1
 pkgdesc="Discord client on Rust (Tauri) with theming, screen share and proxy support"
 arch=('x86_64')
-url="https://github.com/lagushkasdadqwe/rustcord"
+url="https://github.com/genwww88/rustcord"
 license=('MIT')
 depends=(
   'webkit2gtk-4.1'

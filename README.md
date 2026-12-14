@@ -90,7 +90,7 @@ VPN голос и демонстрация не пройдут: UDP через S
 Сборка из AUR-пакета:
 
 ```bash
-git clone https://github.com/lagushkasdadqwe/rustcord
+git clone https://github.com/genwww88/rustcord
 cd rustcord/packaging/arch
 makepkg -si
 ```
