@@ -18,8 +18,8 @@ pkgbase = rustcord-bin
 	source = https://github.com/genwww88/rustcord/releases/download/v0.15.0/rustcord-linux-x86_64
 	source = https://github.com/genwww88/rustcord/raw/v0.15.0/packaging/rustcord.desktop
 	source = https://github.com/genwww88/rustcord/raw/v0.15.0/icons/icon.png
-	sha256sums = SKIP
-	sha256sums = SKIP
-	sha256sums = SKIP
+	sha256sums = a3502a141f199fe6d89ea8344b9599cfdd9cf23c509d8e545af49e39a894e028
+	sha256sums = 9c6cbf214cda3abeb9ce4f19316c51fb042816f56b222ba999be23ac14923e8a
+	sha256sums = 2f309b290ff801d030a24c572132fe14926ecbcba552f5ea50fe2dac4b89064d
 
 pkgname = rustcord-bin

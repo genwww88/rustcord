@@ -23,7 +23,9 @@ source=(
   "$url/raw/v$pkgver/packaging/rustcord.desktop"
   "$url/raw/v$pkgver/icons/icon.png"
 )
-sha256sums=('SKIP' 'SKIP' 'SKIP')
+sha256sums=('a3502a141f199fe6d89ea8344b9599cfdd9cf23c509d8e545af49e39a894e028'
+            '9c6cbf214cda3abeb9ce4f19316c51fb042816f56b222ba999be23ac14923e8a'
+            '2f309b290ff801d030a24c572132fe14926ecbcba552f5ea50fe2dac4b89064d')
 
 package() {
   install -Dm755 "$srcdir/rustcord-linux-x86_64" "$pkgdir/usr/bin/rustcord"
