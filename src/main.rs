@@ -17,7 +17,7 @@ mod injection;
 mod proxy;
 mod settings;
 
-use std::sync::{Mutex, OnceLock};
+use std::sync::Mutex;
 
 use settings::Settings;
 use tauri::{
@@ -38,17 +38,6 @@ struct AppState {
 /// разных аргументах WebView2 падает с 0x8007139F.
 /// Готовый аргумент `--proxy-server` (для прокси с авторизацией — локальный мост).
 static PROXY_SERVER: Mutex<Option<String>> = Mutex::new(None);
-
-/// Аргументы WebView2, с которыми было создано главное окно. Все остальные
-/// окна обязаны использовать ровно их же, иначе WebView2 падает с 0x8007139F.
-static WEBVIEW_ARGS: OnceLock<String> = OnceLock::new();
-
-fn shared_browser_args() -> String {
-    WEBVIEW_ARGS
-        .get()
-        .cloned()
-        .unwrap_or_else(|| browser_args(&settings::default()))
-}
 
 fn browser_args(settings: &Settings) -> String {
     let cdp = std::env::var_os("RC_CDP").is_some();
@@ -102,16 +91,15 @@ fn open_settings(app: &AppHandle) {
         return;
     }
 
-    let args = shared_browser_args();
-    let builder = WebviewWindowBuilder::new(app, "settings", WebviewUrl::App("settings.html".into()))
+    let mut builder = WebviewWindowBuilder::new(app, "settings", WebviewUrl::App("settings.html".into()))
         .title("Rustcord — настройки")
         .inner_size(780.0, 760.0)
         .min_inner_size(640.0, 560.0)
         .center()
-        .theme(Some(tauri::Theme::Dark))
-        // Аргументы должны совпадать с главным окном, даже если настройки
-        // прокси на диске уже изменились после его создания.
-        .additional_browser_args(&args);
+        .theme(Some(tauri::Theme::Dark));
+
+    // Отладочный порт включается только при RC_CDP=1 — в обычном запуске его нет.
+    builder = builder.additional_browser_args(&browser_args(&settings::load(app)));
 
     if let Err(err) = builder.build() {
         eprintln!("не удалось открыть окно настроек: {err}");
@@ -479,7 +467,6 @@ fn main() {
             });
 
             let args = browser_args(&settings);
-            let _ = WEBVIEW_ARGS.set(args.clone());
             main_builder = main_builder.additional_browser_args(&args);
 
             let main_window = main_builder.build()?;

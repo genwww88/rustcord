@@ -40,6 +40,34 @@ fn base64(input: &[u8]) -> String {
     out
 }
 
+fn hex_value(byte: u8) -> Option<u8> {
+    match byte {
+        b'0'..=b'9' => Some(byte - b'0'),
+        b'a'..=b'f' => Some(byte - b'a' + 10),
+        b'A'..=b'F' => Some(byte - b'A' + 10),
+        _ => None,
+    }
+}
+
+/// Декодирует percent-encoding в логине/пароле прокси (`%40`, `%3A` и т.п.).
+fn percent_decode(input: &str) -> String {
+    let bytes = input.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut index = 0;
+    while index < bytes.len() {
+        if bytes[index] == b'%' && index + 2 < bytes.len() {
+            if let (Some(high), Some(low)) = (hex_value(bytes[index + 1]), hex_value(bytes[index + 2])) {
+                out.push(high * 16 + low);
+                index += 3;
+                continue;
+            }
+        }
+        out.push(bytes[index]);
+        index += 1;
+    }
+    String::from_utf8_lossy(&out).into_owned()
+}
+
 fn split_host_port(value: &str) -> Option<(String, u16)> {
     let (host, port) = value.rsplit_once(':')?;
     let host = host.trim_matches(|c| c == '[' || c == ']').to_string();
@@ -58,7 +86,12 @@ impl Upstream {
         if let Some((prefix, rest)) = value.split_once("://") {
             scheme = match prefix.to_ascii_lowercase().as_str() {
                 "socks5" | "socks5h" | "socks" => Scheme::Socks5,
-                "http" | "https" => Scheme::Http,
+                "http" => Scheme::Http,
+                "https" => {
+                    return Err(
+                        "https-прокси не поддерживается: используйте http:// или socks5://".into(),
+                    )
+                }
                 other => return Err(format!("неизвестный тип прокси: {other}")),
             };
             value = rest;
@@ -67,7 +100,12 @@ impl Upstream {
         let (authority, user, password) = match value.rsplit_once('@') {
             Some((creds, host)) => {
                 let (user, password) = creds.split_once(':').unwrap_or((creds, ""));
-                (host, Some(user.to_string()), Some(password.to_string()))
+                let user = percent_decode(user);
+                let password = percent_decode(password);
+                if user.len() > 255 || password.len() > 255 {
+                    return Err("логин или пароль прокси длиннее 255 байт".into());
+                }
+                (host, Some(user), Some(password))
             }
             None => (value, None, None),
         };
@@ -130,8 +168,10 @@ impl Upstream {
                     }
                 }
                 let text = String::from_utf8_lossy(&head).to_string();
-                if !text.contains(" 200") {
-                    return Err(format!("прокси отказал: {}", text.lines().next().unwrap_or("")));
+                let status_line = text.lines().next().unwrap_or("");
+                let status_code = status_line.split_whitespace().nth(1).unwrap_or("");
+                if status_code != "200" {
+                    return Err(format!("прокси отказал: {status_line}"));
                 }
             }
             Scheme::Socks5 => {
@@ -182,16 +222,20 @@ fn socks5_handshake(
     }
 
     let mut request = vec![0x05, 0x01, 0x00];
-    match target_host.parse::<std::net::Ipv4Addr>() {
-        Ok(ip) => {
-            request.push(0x01);
-            request.extend_from_slice(&ip.octets());
+    if let Ok(ip) = target_host.parse::<std::net::Ipv4Addr>() {
+        request.push(0x01);
+        request.extend_from_slice(&ip.octets());
+    } else if let Ok(ip) = target_host.parse::<std::net::Ipv6Addr>() {
+        request.push(0x04);
+        request.extend_from_slice(&ip.octets());
+    } else {
+        let bytes = target_host.as_bytes();
+        if bytes.len() > 255 || bytes.is_empty() {
+            return Err("слишком длинное имя хоста для SOCKS5".into());
         }
-        Err(_) => {
-            request.push(0x03);
-            request.push(target_host.len() as u8);
-            request.extend_from_slice(target_host.as_bytes());
-        }
+        request.push(0x03);
+        request.push(bytes.len() as u8);
+        request.extend_from_slice(bytes);
     }
     request.extend_from_slice(&target_port.to_be_bytes());
     stream.write_all(&request).map_err(|e| e.to_string())?;

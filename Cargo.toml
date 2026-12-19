@@ -1,6 +1,6 @@
 [package]
 name = "rustcord"
-version = "0.15.0"
+version = "0.16.0"
 edition = "2021"
 description = "Нативный десктоп-клиент Discord на Rust (Tauri + WebView2)"
 authors = ["aapas"]

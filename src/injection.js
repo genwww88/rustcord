@@ -619,7 +619,133 @@ li[id^="chat-messages-"] > div[class*="message"],
   }
 
   // Discord просит getDisplayMedia — отдаём canvas-поток, который наполняется
-  // кадрами из Rust. Для Discord это обычный MediaStream без звука.
+  // кадрами из Rust. Для Discord это обычный MediaStream.
+  // Звук захватывается только если пользователь явно включил его в панели
+  // (по умолчанию выключен, чтобы не мешать играм и не нагружать ПК).
+  // Discord создаёт RTCPeerConnection до нашего вмешательства не может:
+  // скрипт внедряется раньше. Запоминаем соединения, чтобы потом поднять
+  // битрейт звука демонстрации — иначе Opus душит музыку.
+  // Принудительно включает стерео и максимальный битрейт Opus в SDP.
+  const SHARE_OPUS_MAX_BITRATE = 510000;
+  const SHARE_OPUS_PARAMS =
+    'stereo=1;sprop-stereo=1;maxaveragebitrate=' + SHARE_OPUS_MAX_BITRATE;
+
+  function rewriteOpusSdp(sdp) {
+    if (!sdp) return sdp;
+    const lines = sdp.split(/\r\n/);
+    const opus = new Set();
+    for (const line of lines) {
+      const m = /^a=rtpmap:(\d+) opus\/48000\/2/i.exec(line);
+      if (m) opus.add(m[1]);
+    }
+    if (!opus.size) return sdp;
+    const extra = SHARE_OPUS_PARAMS;
+    const seen = new Set();
+    for (let i = 0; i < lines.length; i += 1) {
+      const m = /^a=fmtp:(\d+) (.*)$/.exec(lines[i]);
+      if (!m || !opus.has(m[1])) continue;
+      seen.add(m[1]);
+      const kept = m[2]
+        .split(';')
+        .map((p) => p.trim())
+        .filter((p) => p && !/^(stereo|sprop-stereo|maxaveragebitrate)=/i.test(p));
+      kept.push(extra);
+      lines[i] = 'a=fmtp:' + m[1] + ' ' + kept.join(';');
+    }
+    for (const pt of opus) {
+      if (seen.has(pt)) continue;
+      const idx = lines.findIndex((l) => new RegExp('^a=rtpmap:' + pt + ' ').test(l));
+      if (idx >= 0) lines.splice(idx + 1, 0, 'a=fmtp:' + pt + ' ' + extra);
+    }
+    return lines.join('\r\n');
+  }
+
+  function installPeerConnectionPatch() {
+    const Original = window.RTCPeerConnection;
+    if (!Original || Original.__rcPatched) return;
+    const Patched = function (...args) {
+      const pc = new Original(...args);
+      try {
+        const list = (window.__RC_PCS__ = window.__RC_PCS__ || []);
+        list.push(pc);
+        if (list.length > 8) list.shift();
+      } catch (_) {}
+
+      try {
+        const wrapDescription = (value) => {
+          if (value && typeof value === 'object' && typeof value.sdp === 'string') {
+            const sdp = rewriteOpusSdp(value.sdp);
+            if (sdp !== value.sdp) {
+              try {
+                return new RTCSessionDescription({ type: value.type, sdp });
+              } catch (_) {
+                return { type: value.type, sdp };
+              }
+            }
+          }
+          return value;
+        };
+        const patchMethod = (name, wrapsResult) => {
+          const original = pc[name].bind(pc);
+          pc[name] = function (...args) {
+            if (args[0] && typeof args[0] === 'object' && typeof args[0].sdp === 'string') {
+              args[0] = wrapDescription(args[0]);
+            }
+            const result = original(...args);
+            return wrapsResult ? Promise.resolve(result).then(wrapDescription) : result;
+          };
+        };
+        patchMethod('createOffer', true);
+        patchMethod('createAnswer', true);
+        patchMethod('setLocalDescription', false);
+        patchMethod('setRemoteDescription', false);
+      } catch (_) {}
+
+      return pc;
+    };
+    Patched.prototype = Original.prototype;
+    Object.setPrototypeOf(Patched, Original);
+    Patched.__rcPatched = true;
+    window.RTCPeerConnection = Patched;
+  }
+
+  const shareAudioTracks = new Set();
+
+  function boostShareAudioBitrate() {
+    const list = window.__RC_PCS__ || [];
+    for (const pc of list) {
+      if (!pc || !pc.getSenders) continue;
+      for (const sender of pc.getSenders()) {
+        const track = sender && sender.track;
+        if (!track || track.kind !== 'audio' || !shareAudioTracks.has(track.id)) continue;
+        try {
+          track.contentHint = 'music';
+          const params = sender.getParameters();
+          if (!params.encodings || !params.encodings.length) continue;
+          const target = SHARE_OPUS_MAX_BITRATE;
+          for (const encoding of params.encodings) {
+            if (!encoding.maxBitrate || encoding.maxBitrate < target) {
+              encoding.maxBitrate = target;
+            }
+          }
+          sender
+            .setParameters(params)
+            .then(() => {
+              try {
+                const log = (window.__RC_SHARE__ = window.__RC_SHARE__ || { events: [] });
+                log.audioBitrate = target;
+                if (!log.bitrateLogged) {
+                  log.bitrateLogged = true;
+                  log.events.push('audio bitrate ↑');
+                }
+              } catch (_) {}
+            })
+            .catch(() => {});
+        } catch (_) {}
+      }
+    }
+  }
+
   function screenConfig() {
     const s = state.screen || {};
     return {
@@ -701,6 +827,10 @@ li[id^="chat-messages-"] > div[class*="message"],
 
       const stream = canvas.captureStream(cfg.fps);
       const track = stream.getVideoTracks()[0];
+      let audioContext = null;
+      let audioDestination = null;
+      let audioBoostTimer = 0;
+      let audioStarted = false;
       let running = true;
       shareLog('stream created', track ? track.readyState : 'нет трека');
 
@@ -717,11 +847,136 @@ li[id^="chat-messages-"] > div[class*="message"],
         });
       } catch (_) {}
 
+      // Системный звук: WASAPI loopback в Rust → PCM в страницу → Web Audio →
+      // дорожка в тот же MediaStream, который уходит в Discord.
+      // По умолчанию выключен (state.shareAudio === true включает вручную).
+      if (options && options.audio && state.shareAudio === true) {
+        try {
+          const format = await tauriInvoke('audio_start');
+          audioStarted = true;
+          const rate = format[0];
+          const channels = format[1];
+          shareLog('system audio', rate + ' Hz, ' + channels + ' ch');
+
+          audioContext = new AudioContext({ sampleRate: rate });
+          audioDestination = audioContext.createMediaStreamDestination();
+          audioDestination.stream.getAudioTracks().forEach((track2) => {
+            track2.contentHint = 'music';
+            shareAudioTracks.add(track2.id);
+            stream.addTrack(track2);
+          });
+          if (state.audioHq !== false) {
+            boostShareAudioBitrate();
+            audioBoostTimer = setInterval(boostShareAudioBitrate, 1000);
+          }
+
+          const delaySec = Math.max(-0.12, Math.min(0.3, (Number(state.audioDelayMs) || 0) / 1000));
+          const baseLead = Math.max(0.04, 0.1 + delaySec);
+          shareLog('audio lead', Math.round(baseLead * 1000) + ' ms');
+
+          let playAt = audioContext.currentTime + baseLead;
+          const pullAudio = async () => {
+            while (running) {
+              try {
+                const chunk = await tauriInvoke('audio_pull', { maxBytes: 8192 });
+                if (!running || !audioContext) break;
+                const bytes = toBytes(chunk);
+                try {
+                  const log = (window.__RC_SHARE__ = window.__RC_SHARE__ || { events: [], frames: 0 });
+                  log.audioBytes = (log.audioBytes || 0) + bytes.byteLength;
+                  log.audioPulls = (log.audioPulls || 0) + 1;
+                  if (bytes.byteLength < 2) log.audioEmpty = (log.audioEmpty || 0) + 1;
+                  if (log.audioBytes && !log.audioLogged) {
+                    log.audioLogged = true;
+                    log.events.push('audio flowing');
+                  }
+                } catch (_) {}
+                if (bytes.byteLength >= 2) {
+                  const samples = new Int16Array(
+                    bytes.buffer,
+                    bytes.byteOffset,
+                    bytes.byteLength >> 1
+                  );
+                  try {
+                    if (samples.length % channels !== 0) {
+                      const log = window.__RC_SHARE__ || {};
+                      log.audioOdd = (log.audioOdd || 0) + 1;
+                    }
+                  } catch (_) {}
+                  const frames = Math.floor(samples.length / channels);
+                  if (frames > 0) {
+                    const buffer = audioContext.createBuffer(channels, frames, rate);
+                    for (let channel = 0; channel < channels; channel += 1) {
+                      const data = buffer.getChannelData(channel);
+                      for (let i = 0; i < frames; i += 1) {
+                        data[i] = samples[i * channels + channel] / 32768;
+                      }
+                    }
+                    const source = audioContext.createBufferSource();
+                    source.buffer = buffer;
+                    source.connect(audioDestination);
+                    if (playAt < audioContext.currentTime + 0.02) {
+                      try {
+                        const log = window.__RC_SHARE__ || {};
+                        log.audioResets = (log.audioResets || 0) + 1;
+                      } catch (_) {}
+                      playAt = audioContext.currentTime + baseLead;
+                    }
+                    source.start(playAt);
+                    playAt += buffer.duration;
+                    try {
+                      const log = window.__RC_SHARE__ || {};
+                      log.audioLeadMs = Math.round((playAt - audioContext.currentTime) * 1000);
+                    } catch (_) {}
+                  }
+                }
+              } catch (err) {
+                shareLog('audio pull failed', String(err));
+                await new Promise((resolve) => setTimeout(resolve, 200));
+              }
+              await new Promise((resolve) => setTimeout(resolve, 20));
+            }
+          };
+          pullAudio();
+        } catch (err) {
+          shareLog('audio start failed', String(err));
+          // Запасной вариант: тихая дорожка, чтобы Discord не считал поток неполным.
+          try {
+            audioContext = new AudioContext();
+            audioDestination = audioContext.createMediaStreamDestination();
+            const oscillator = audioContext.createOscillator();
+            const gain = audioContext.createGain();
+            gain.gain.value = 0;
+            oscillator.connect(gain);
+            gain.connect(audioDestination);
+            oscillator.start();
+            audioDestination.stream
+              .getAudioTracks()
+              .forEach((audioTrack) => stream.addTrack(audioTrack));
+            shareLog('silent audio added');
+          } catch (_) {}
+        }
+      }
       const stopCapture = () => {
         if (!running) return;
         running = false;
         shareLog('stop', 'track=' + track.readyState + ' draws=' + draws + ' maxGap=' + Math.round(maxGap));
         tauriInvoke('end_screen_capture').catch(() => {});
+        if (audioStarted) {
+          audioStarted = false;
+          tauriInvoke('audio_stop').catch(() => {});
+        }
+        if (audioBoostTimer) {
+          clearInterval(audioBoostTimer);
+          audioBoostTimer = 0;
+        }
+        shareAudioTracks.clear();
+        if (audioContext) {
+          try {
+            audioContext.close();
+          } catch (_) {}
+          audioContext = null;
+        }
         try {
           track.stop();
         } catch (_) {}
@@ -1171,8 +1426,15 @@ li[id^="chat-messages-"] > div[class*="message"],
       '<option value="1280,30,65">1280×720 · ~27 fps</option>' +
       '<option value="1600,30,70">1600×900 · ~17 fps</option>' +
       '</select></div>' +
+      '<div class="row"><div><div class="label">Захватывать системный звук</div>' +
+      '<div class="hint">По умолчанию выключено — не мешает играм</div></div>' +
+      '<input class="switch" id="p-share-audio" type="checkbox"></div>' +
+      '<div class="row"><div class="label">Задержка звука, мс</div>' +
+      '<input id="p-audio-delay" type="range" min="-120" max="300" step="10"></div>' +
+      '<div class="row"><div class="label">Высокое качество (стерео, 510 кбит/с)</div>' +
+      '<input class="switch" id="p-audio-hq" type="checkbox"></div>' +
       '</div>' +
-      '<p class="hint">Передаётся только видео экрана, без системного звука.</p>' +
+      '<p class="hint">Звук по умолчанию выключен. При включении захватывается системный звук в высоком качестве; для музыки выключи в Discord Krisp и AGC.</p>' +
       '</section>' +
 
       '<section class="tab" data-tab-panel="net">' +
@@ -1229,7 +1491,7 @@ li[id^="chat-messages-"] > div[class*="message"],
         note.className = 'hint';
         note.textContent =
           'На Linux: демонстрация экрана в X11 — напрямую, в Wayland (Hyprland) — через grim ' +
-          '(pacman -S grim).';
+          '(pacman -S grim). Системный звук (по умолчанию выключен) — PulseAudio/PipeWire.';
         streamPanel.insertBefore(note, streamPanel.firstChild);
       }
     }
@@ -1310,6 +1572,9 @@ li[id^="chat-messages-"] > div[class*="message"],
             quality: parts[2] || 62,
           };
         })(),
+        shareAudio: q('p-share-audio').checked,
+        audioDelayMs: Number(q('p-audio-delay').value),
+        audioHq: q('p-audio-hq').checked,
         proxy: {
           enabled: q('p-proxy').checked,
           url: q('p-proxy-url').value.trim(),
@@ -1538,6 +1803,10 @@ li[id^="chat-messages-"] > div[class*="message"],
     screenSelect.value = Array.from(screenSelect.options).some((o) => o.value === screenValue)
       ? screenValue
       : '1152,30,62';
+    q('p-share-audio').checked = state.shareAudio === true;
+    q('p-audio-delay').value = String(Number(state.audioDelayMs) || 0);
+    q('p-audio-hq').checked = state.audioHq !== false;
+
     const proxy = state.proxy || {};
     q('p-proxy').checked = !!proxy.enabled;
     q('p-proxy-url').value = proxy.url || '';
@@ -1622,6 +1891,7 @@ li[id^="chat-messages-"] > div[class*="message"],
       return;
     }
     apply(state);
+    installPeerConnectionPatch();
     installNativeBridge();
     if (PLATFORM === 'windows') installScreenShareShim();
     // Discord пересоздаёт узлы при навигации внутри SPA — возвращаем свои элементы.

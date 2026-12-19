@@ -23,6 +23,9 @@ pub struct Settings {
     pub bubbles: Bubbles,
     pub auto_night: AutoNight,
     pub screen: Screen,
+    /// Захватывать системный звук при демонстрации экрана.
+    /// По умолчанию выключено: захват звука нагружает систему и мешает играм.
+    pub share_audio: bool,
     /// Подстройка задержки звука относительно видео, мс.
     pub audio_delay_ms: i32,
     /// Просить у Discord повышенный битрейт для звука демонстрации.
@@ -128,6 +131,7 @@ impl Default for Settings {
             bubbles: Bubbles::default(),
             auto_night: AutoNight::default(),
             screen: Screen::default(),
+            share_audio: false,
             audio_delay_ms: 0,
             audio_hq: true,
             proxy: Proxy::default(),
