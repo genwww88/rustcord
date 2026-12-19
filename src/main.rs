@@ -8,16 +8,12 @@
 
 mod capture;
 #[cfg(windows)]
-mod audio;
-#[cfg(target_os = "linux")]
-mod audio_linux;
-#[cfg(windows)]
 mod duplication;
 mod injection;
 mod proxy;
 mod settings;
 
-use std::sync::Mutex;
+use std::sync::{Mutex, OnceLock};
 
 use settings::Settings;
 use tauri::{
@@ -38,6 +34,17 @@ struct AppState {
 /// разных аргументах WebView2 падает с 0x8007139F.
 /// Готовый аргумент `--proxy-server` (для прокси с авторизацией — локальный мост).
 static PROXY_SERVER: Mutex<Option<String>> = Mutex::new(None);
+
+/// Аргументы WebView2, с которыми было создано главное окно. Все остальные
+/// окна обязаны использовать ровно их же, иначе WebView2 падает с 0x8007139F.
+static WEBVIEW_ARGS: OnceLock<String> = OnceLock::new();
+
+fn shared_browser_args() -> String {
+    WEBVIEW_ARGS
+        .get()
+        .cloned()
+        .unwrap_or_else(|| browser_args(&settings::default()))
+}
 
 fn browser_args(settings: &Settings) -> String {
     let cdp = std::env::var_os("RC_CDP").is_some();
@@ -91,15 +98,16 @@ fn open_settings(app: &AppHandle) {
         return;
     }
 
-    let mut builder = WebviewWindowBuilder::new(app, "settings", WebviewUrl::App("settings.html".into()))
+    let args = shared_browser_args();
+    let builder = WebviewWindowBuilder::new(app, "settings", WebviewUrl::App("settings.html".into()))
         .title("Rustcord — настройки")
         .inner_size(780.0, 760.0)
         .min_inner_size(640.0, 560.0)
         .center()
-        .theme(Some(tauri::Theme::Dark));
-
-    // Отладочный порт включается только при RC_CDP=1 — в обычном запуске его нет.
-    builder = builder.additional_browser_args(&browser_args(&settings::load(app)));
+        .theme(Some(tauri::Theme::Dark))
+        // Аргументы должны совпадать с главным окном, даже если настройки
+        // прокси на диске уже изменились после его создания.
+        .additional_browser_args(&args);
 
     if let Err(err) = builder.build() {
         eprintln!("не удалось открыть окно настроек: {err}");
@@ -246,63 +254,6 @@ fn capture_frames() -> u64 {
     capture::produced()
 }
 
-#[tauri::command]
-fn audio_start() -> Result<(u32, u16), String> {
-    #[cfg(windows)]
-    {
-        crate::audio::start()
-    }
-    #[cfg(target_os = "linux")]
-    {
-        crate::audio_linux::start()
-    }
-    #[cfg(not(any(windows, target_os = "linux")))]
-    {
-        Err("захват системного звука на этой платформе не поддержан".into())
-    }
-}
-
-#[tauri::command]
-fn audio_stop() {
-    #[cfg(windows)]
-    crate::audio::stop();
-    #[cfg(target_os = "linux")]
-    crate::audio_linux::stop();
-}
-
-#[tauri::command]
-fn audio_pull(max_bytes: Option<u32>) -> tauri::ipc::Response {
-    #[cfg(windows)]
-    {
-        tauri::ipc::Response::new(crate::audio::pull(max_bytes.unwrap_or(8192) as usize))
-    }
-    #[cfg(target_os = "linux")]
-    {
-        tauri::ipc::Response::new(crate::audio_linux::pull(max_bytes.unwrap_or(8192) as usize))
-    }
-    #[cfg(not(any(windows, target_os = "linux")))]
-    {
-        let _ = max_bytes;
-        tauri::ipc::Response::new(Vec::<u8>::new())
-    }
-}
-
-#[tauri::command]
-fn audio_diag() -> (u64, u64, String) {
-    #[cfg(windows)]
-    {
-        crate::audio::diag()
-    }
-    #[cfg(target_os = "linux")]
-    {
-        crate::audio_linux::diag()
-    }
-    #[cfg(not(any(windows, target_os = "linux")))]
-    {
-        (0, 0, "захват звука не поддержан".into())
-    }
-}
-
 /// Диагностика: время одного GPU-снятия кадра.
 #[tauri::command]
 async fn capture_grab_bench(frames: u32) -> Result<f32, String> {
@@ -401,10 +352,6 @@ fn main() {
             capture_diag,
             capture_frames,
             capture_grab_bench,
-            audio_start,
-            audio_stop,
-            audio_pull,
-            audio_diag,
             restart_client,
             native_notify,
             set_unread
@@ -467,6 +414,7 @@ fn main() {
             });
 
             let args = browser_args(&settings);
+            let _ = WEBVIEW_ARGS.set(args.clone());
             main_builder = main_builder.additional_browser_args(&args);
 
             let main_window = main_builder.build()?;

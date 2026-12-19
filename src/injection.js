@@ -619,65 +619,7 @@ li[id^="chat-messages-"] > div[class*="message"],
   }
 
   // Discord просит getDisplayMedia — отдаём canvas-поток, который наполняется
-  // кадрами из Rust. Для Discord это обычный MediaStream.
-  // Discord создаёт RTCPeerConnection до нашего вмешательства не может:
-  // скрипт внедряется раньше. Запоминаем соединения, чтобы потом поднять
-  // битрейт звука демонстрации — иначе Opus душит музыку.
-  function installPeerConnectionPatch() {
-    const Original = window.RTCPeerConnection;
-    if (!Original || Original.__rcPatched) return;
-    const Patched = function (...args) {
-      const pc = new Original(...args);
-      try {
-        const list = (window.__RC_PCS__ = window.__RC_PCS__ || []);
-        list.push(pc);
-        if (list.length > 8) list.shift();
-      } catch (_) {}
-      return pc;
-    };
-    Patched.prototype = Original.prototype;
-    Object.setPrototypeOf(Patched, Original);
-    Patched.__rcPatched = true;
-    window.RTCPeerConnection = Patched;
-  }
-
-  const shareAudioTracks = new Set();
-
-  function boostShareAudioBitrate() {
-    const list = window.__RC_PCS__ || [];
-    for (const pc of list) {
-      if (!pc || !pc.getSenders) continue;
-      for (const sender of pc.getSenders()) {
-        const track = sender && sender.track;
-        if (!track || track.kind !== 'audio' || !shareAudioTracks.has(track.id)) continue;
-        try {
-          track.contentHint = 'music';
-          const params = sender.getParameters();
-          if (!params.encodings || !params.encodings.length) continue;
-          const target = 192000;
-          for (const encoding of params.encodings) {
-            if (!encoding.maxBitrate || encoding.maxBitrate < target) {
-              encoding.maxBitrate = target;
-            }
-          }
-          sender
-            .setParameters(params)
-            .then(() => {
-              try {
-                const log = (window.__RC_SHARE__ = window.__RC_SHARE__ || { events: [] });
-                log.audioBitrate = target;
-                if (!log.bitrateLogged) {
-                  log.bitrateLogged = true;
-                  log.events.push('audio bitrate ↑');
-                }
-              } catch (_) {}
-            })
-            .catch(() => {});
-        } catch (_) {}
-      }
-    }
-  }
-
+  // кадрами из Rust. Для Discord это обычный MediaStream без звука.
   function screenConfig() {
     const s = state.screen || {};
     return {
@@ -759,9 +701,6 @@ li[id^="chat-messages-"] > div[class*="message"],
 
       const stream = canvas.captureStream(cfg.fps);
       const track = stream.getVideoTracks()[0];
-      let audioContext = null;
-      let audioDestination = null;
-      let audioBoostTimer = 0;
       let running = true;
       shareLog('stream created', track ? track.readyState : 'нет трека');
 
@@ -778,114 +717,11 @@ li[id^="chat-messages-"] > div[class*="message"],
         });
       } catch (_) {}
 
-      // Системный звук: WASAPI loopback в Rust → PCM в страницу → Web Audio →
-      // дорожка в тот же MediaStream, который уходит в Discord.
-      if (options && options.audio) {
-        try {
-          const format = await tauriInvoke('audio_start');
-          const rate = format[0];
-          const channels = format[1];
-          shareLog('system audio', rate + ' Hz, ' + channels + ' ch');
-
-          audioContext = new AudioContext({ sampleRate: rate });
-          audioDestination = audioContext.createMediaStreamDestination();
-          audioDestination.stream.getAudioTracks().forEach((track2) => {
-            track2.contentHint = 'music';
-            shareAudioTracks.add(track2.id);
-            stream.addTrack(track2);
-          });
-          if (state.audioHq !== false) {
-            audioBoostTimer = setInterval(boostShareAudioBitrate, 2000);
-          }
-
-          const delaySec = Math.max(-0.12, Math.min(0.3, (Number(state.audioDelayMs) || 0) / 1000));
-          const baseLead = Math.max(0.04, 0.1 + delaySec);
-          shareLog('audio lead', Math.round(baseLead * 1000) + ' ms');
-
-          let playAt = audioContext.currentTime + baseLead;
-          const pullAudio = async () => {
-            while (running) {
-              try {
-                const chunk = await tauriInvoke('audio_pull', { maxBytes: 4096 });
-                if (!running || !audioContext) break;
-                const bytes = toBytes(chunk);
-                try {
-                  const log = (window.__RC_SHARE__ = window.__RC_SHARE__ || { events: [], frames: 0 });
-                  log.audioBytes = (log.audioBytes || 0) + bytes.byteLength;
-                  if (log.audioBytes && !log.audioLogged) {
-                    log.audioLogged = true;
-                    log.events.push('audio flowing');
-                  }
-                } catch (_) {}
-                if (bytes.byteLength >= 2) {
-                  const samples = new Int16Array(
-                    bytes.buffer,
-                    bytes.byteOffset,
-                    bytes.byteLength >> 1
-                  );
-                  const frames = Math.floor(samples.length / channels);
-                  if (frames > 0) {
-                    const buffer = audioContext.createBuffer(channels, frames, rate);
-                    for (let channel = 0; channel < channels; channel += 1) {
-                      const data = buffer.getChannelData(channel);
-                      for (let i = 0; i < frames; i += 1) {
-                        data[i] = samples[i * channels + channel] / 32768;
-                      }
-                    }
-                    const source = audioContext.createBufferSource();
-                    source.buffer = buffer;
-                    source.connect(audioDestination);
-                    if (playAt < audioContext.currentTime + 0.02) {
-                      playAt = audioContext.currentTime + baseLead;
-                    }
-                    source.start(playAt);
-                    playAt += buffer.duration;
-                  }
-                }
-              } catch (err) {
-                shareLog('audio pull failed', String(err));
-                await new Promise((resolve) => setTimeout(resolve, 200));
-              }
-              await new Promise((resolve) => setTimeout(resolve, 10));
-            }
-          };
-          pullAudio();
-        } catch (err) {
-          shareLog('audio start failed', String(err));
-          // Запасной вариант: тихая дорожка, чтобы Discord не считал поток неполным.
-          try {
-            audioContext = new AudioContext();
-            audioDestination = audioContext.createMediaStreamDestination();
-            const oscillator = audioContext.createOscillator();
-            const gain = audioContext.createGain();
-            gain.gain.value = 0;
-            oscillator.connect(gain);
-            gain.connect(audioDestination);
-            oscillator.start();
-            audioDestination.stream
-              .getAudioTracks()
-              .forEach((audioTrack) => stream.addTrack(audioTrack));
-            shareLog('silent audio added');
-          } catch (_) {}
-        }
-      }
       const stopCapture = () => {
         if (!running) return;
         running = false;
         shareLog('stop', 'track=' + track.readyState + ' draws=' + draws + ' maxGap=' + Math.round(maxGap));
         tauriInvoke('end_screen_capture').catch(() => {});
-        tauriInvoke('audio_stop').catch(() => {});
-        if (audioBoostTimer) {
-          clearInterval(audioBoostTimer);
-          audioBoostTimer = 0;
-        }
-        shareAudioTracks.clear();
-        if (audioContext) {
-          try {
-            audioContext.close();
-          } catch (_) {}
-          audioContext = null;
-        }
         try {
           track.stop();
         } catch (_) {}
@@ -1335,12 +1171,8 @@ li[id^="chat-messages-"] > div[class*="message"],
       '<option value="1280,30,65">1280×720 · ~27 fps</option>' +
       '<option value="1600,30,70">1600×900 · ~17 fps</option>' +
       '</select></div>' +
-      '<div class="row"><div class="label">Задержка звука, мс</div>' +
-      '<input id="p-audio-delay" type="range" min="-120" max="300" step="10"></div>' +
-      '<div class="row"><div class="label">Высокое качество звука</div>' +
-      '<input class="switch" id="p-audio-hq" type="checkbox"></div>' +
       '</div>' +
-      '<p class="hint">Захватывается системный звук. Для музыки выключи в Discord Krisp и AGC.</p>' +
+      '<p class="hint">Передаётся только видео экрана, без системного звука.</p>' +
       '</section>' +
 
       '<section class="tab" data-tab-panel="net">' +
@@ -1397,7 +1229,7 @@ li[id^="chat-messages-"] > div[class*="message"],
         note.className = 'hint';
         note.textContent =
           'На Linux: демонстрация экрана в X11 — напрямую, в Wayland (Hyprland) — через grim ' +
-          '(pacman -S grim). Системный звук — PulseAudio/PipeWire.';
+          '(pacman -S grim).';
         streamPanel.insertBefore(note, streamPanel.firstChild);
       }
     }
@@ -1478,8 +1310,6 @@ li[id^="chat-messages-"] > div[class*="message"],
             quality: parts[2] || 62,
           };
         })(),
-        audioDelayMs: Number(q('p-audio-delay').value),
-        audioHq: q('p-audio-hq').checked,
         proxy: {
           enabled: q('p-proxy').checked,
           url: q('p-proxy-url').value.trim(),
@@ -1708,9 +1538,6 @@ li[id^="chat-messages-"] > div[class*="message"],
     screenSelect.value = Array.from(screenSelect.options).some((o) => o.value === screenValue)
       ? screenValue
       : '1152,30,62';
-    q('p-audio-delay').value = String(Number(state.audioDelayMs) || 0);
-    q('p-audio-hq').checked = state.audioHq !== false;
-
     const proxy = state.proxy || {};
     q('p-proxy').checked = !!proxy.enabled;
     q('p-proxy-url').value = proxy.url || '';
@@ -1795,7 +1622,6 @@ li[id^="chat-messages-"] > div[class*="message"],
       return;
     }
     apply(state);
-    installPeerConnectionPatch();
     installNativeBridge();
     if (PLATFORM === 'windows') installScreenShareShim();
     // Discord пересоздаёт узлы при навигации внутри SPA — возвращаем свои элементы.

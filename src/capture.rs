@@ -222,7 +222,9 @@ fn encode_bgra(
     }
 
     encode_rgb(&rgb, width, height, quality)
-}pub fn grab_jpeg(max_width: u32, quality: u8) -> Result<Vec<u8>, String> {
+}
+
+pub fn grab_jpeg(max_width: u32, quality: u8) -> Result<Vec<u8>, String> {
     imp::grab_jpeg(max_width, quality)
 }
 

@@ -23,10 +23,6 @@ pub struct Settings {
     pub bubbles: Bubbles,
     pub auto_night: AutoNight,
     pub screen: Screen,
-    /// Подстройка задержки звука относительно видео, мс.
-    pub audio_delay_ms: i32,
-    /// Просить у Discord повышенный битрейт для звука демонстрации.
-    pub audio_hq: bool,
     pub proxy: Proxy,
 }
 
@@ -128,8 +124,6 @@ impl Default for Settings {
             bubbles: Bubbles::default(),
             auto_night: AutoNight::default(),
             screen: Screen::default(),
-            audio_delay_ms: 0,
-            audio_hq: true,
             proxy: Proxy::default(),
         }
     }
