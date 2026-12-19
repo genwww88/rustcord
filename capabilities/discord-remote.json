@@ -18,6 +18,10 @@
     "allow-capture-diag",
     "allow-capture-frames",
     "allow-capture-grab-bench",
+    "allow-audio-start",
+    "allow-audio-stop",
+    "allow-audio-pull",
+    "allow-audio-diag",
     "allow-restart-client",
     "allow-native-notify",
     "allow-set-unread"
